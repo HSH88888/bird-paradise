@@ -1,0 +1,15 @@
+plugins { id "com.android.application" }
+android {
+    namespace "com.birdparadise.app"
+    compileSdk 35
+    defaultConfig {
+        applicationId "com.birdparadise.app"
+        minSdk 28
+        targetSdk 35
+        versionCode((System.getenv("GITHUB_RUN_NUMBER") ?: "1") as int)
+        versionName "1.0." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+    }
+    signingConfigs { release { storeFile file("../paradise.keystore"); storePassword System.getenv("SIGN_PW"); keyAlias "touchbird"; keyPassword System.getenv("SIGN_PW") } }
+    buildTypes { release { minifyEnabled false; signingConfig signingConfigs.release } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

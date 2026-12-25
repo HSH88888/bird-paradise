@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">새들의 낙원</string>
+    <color name="room">#17363D</color>
+    <color name="icon_bg">#4FA8B8</color>
+    <style name="App" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/room</item>
+        <item name="android:colorPrimary">@color/icon_bg</item>
+    </style>
+</resources>

@@ -1,0 +1,44 @@
+name: APK 빌드
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust 빌드
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add wasm32-unknown-unknown
+          cargo build --release
+          cp target/wasm32-unknown-unknown/release/paradise.wasm web/
+          node ci/smoke.mjs web/paradise.wasm
+          mkdir -p android/app/src/main/assets && cp -r web/* android/app/src/main/assets/
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: 8.10.2 }
+      - name: APK 빌드
+        env:
+          SIGN_KEY: ${{ secrets.SIGN_KEY }}
+          SIGN_PW: ${{ secrets.SIGN_PW }}
+        run: |
+          if [ -n "$SIGN_KEY" ]; then
+            printf %s "$SIGN_KEY" | base64 -d > android/paradise.keystore
+          else
+            echo "::warning::고정 서명 키가 없어 임시 키로 서명합니다. 새 판은 기존 앱을 지우고 설치해야 합니다."
+            export SIGN_PW=$(openssl rand -hex 16)
+            keytool -genkeypair -keystore android/paradise.keystore -storepass "$SIGN_PW" -keypass "$SIGN_PW" -alias touchbird -keyalg RSA -keysize 2048 -validity 12000 -dname "CN=touchbird"
+          fi
+          cd android && gradle --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk ../bird-paradise.apk
+          $(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)/apksigner verify --print-certs ../bird-paradise.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: bird-paradise-apk, path: bird-paradise.apk }
+      - name: Releases 에 올리기
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "v1.0.${{ github.run_number }}" bird-paradise.apk --title "새들의 낙원 1.0.${{ github.run_number }}" --notes "bird-paradise.apk 를 받아 설치하세요."
