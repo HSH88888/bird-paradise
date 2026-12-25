@@ -18,7 +18,7 @@ fn g2(x: f32, y: f32, cx: f32, cy: f32, r: f32) -> f32 { let (x, y) = (x - cx, y
 fn rgb(r: f32, g: f32, b: f32) -> V3 { let f = |v: f32| pow(v / 255., 2.2); v3(f(r), f(g), f(b)) }
 fn mix(a: V3, b: V3, t: f32) -> V3 { a * (1. - t) + b * t }
 
-pub struct Tree { pub p: V3, pub s: f32, pub col: V3, pub kind: u8, pub rot: f32 }
+pub struct Tree { pub p: V3, pub s: f32, pub s0: f32, pub col: V3, pub kind: u8, pub rot: f32 }
 struct River { p: Vec<[f32; 3]>, w0: f32, w1: f32 }
 impl River {
     fn new(w0: f32, w1: f32, q: &[[f32; 3]]) -> River { let mut o: Vec<[f32; 3]> = q.to_vec(); while o.len() < 9 { let mut t = vec![o[0]]; for w in o.windows(2) { for u in [0.25, 0.75] { t.push([lerp(w[0][0], w[1][0], u), lerp(w[0][1], w[1][1], u), lerp(w[0][2], w[1][2], u)]); } } t.push(o[o.len() - 1]); o = t; } River { p: o, w0, w1 } }
@@ -106,7 +106,7 @@ impl Island {
             let c = season(x, z); let id = r1(a, b, 5); let mut k = 0; let mut pick = r1(a, b, 6); for i in 0..4 { if pick < c[i] { k = i; break; } pick -= c[i]; }
             let col = match k { 0 => mix(rgb(70., 112., 104.), rgb(96., 140., 124.), id), 1 => if id < 0.33 { rgb(206., 74., 40.) } else if id < 0.66 { rgb(230., 132., 44.) } else { rgb(238., 186., 66.) }, 2 => mix(rgb(52., 118., 48.), rgb(104., 160., 62.), id), _ => if id < 0.55 { rgb(246., 168., 194.) } else { rgb(252., 208., 222.) } };
             let (k, col) = match self.k { 1 => { let c = mix(rgb(56., 112., 52.), rgb(116., 158., 72.), id); if h > 190. + 60. * r1(a, b, 9) { (0, mix(rgb(52., 96., 80.), rgb(80., 124., 100.), id)) } else if v > 0.2 && u < 0.1 && r1(a, b, 9) < 0.3 { (2, mix(rgb(240., 214., 110.), rgb(238., 160., 180.), r1(a, b, 10))) } else { (2, c) } } 2 => { let palm = h < 26. || r1(a, b, 9) < 0.16; (if palm { 0 } else { 2 }, if palm { mix(rgb(70., 140., 60.), rgb(110., 172., 70.), id) } else if r1(a, b, 10) < 0.05 { rgb(226., 84., 50.) } else { mix(rgb(34., 92., 44.), rgb(84., 140., 56.), id) }) } 3 => { let palm = r1(a, b, 9) < 1. - 0.85 * ss(h, 45., 130.); (if palm { 0 } else { 2 }, if palm { mix(rgb(76., 150., 66.), rgb(128., 186., 84.), id) } else if r1(a, b, 10) < 0.08 { rgb(238., 120., 168.) } else { mix(rgb(44., 116., 62.), rgb(98., 160., 74.), id) }) } _ => (k, col) };
-            let s = (1.0 + 0.7 * r1(a, b, 4)) * if k == 2 { 1.15 } else { 1.0 }; let (ci, cj) = (((u + 1.) * 0.5 * TC as f32) as usize, ((v + 1.) * 0.5 * TC as f32) as usize); bins[cj * TC + ci].push(Tree { p: v3(x, h - 0.4, z), s, col: col * (0.82 + 0.36 * r1(a, b, 7)), kind: (k == 0) as u8, rot: r1(a, b, 8) * TAU });
+            let s = (1.0 + 0.7 * r1(a, b, 4)) * if k == 2 { 1.15 } else { 1.0 }; let (ci, cj) = (((u + 1.) * 0.5 * TC as f32) as usize, ((v + 1.) * 0.5 * TC as f32) as usize); bins[cj * TC + ci].push(Tree { p: v3(x, h - 0.4, z), s, s0: s, col: col * (0.82 + 0.36 * r1(a, b, 7)), kind: (k == 0) as u8, rot: r1(a, b, 8) * TAU });
             let (gi, gj) = (((u + 1.) * 0.5 * (N - 1) as f32) as usize, ((v + 1.) * 0.5 * (N - 1) as f32) as usize); for (di, dj, f) in [(0, 0, 1.0f32), (1, 0, 0.7), (0, 1, 0.7), (1, 1, 0.5)] { let o = (gj + dj) * N + gi + di; self.t[o] = self.t[o].max(9. * s * f); } } }
         for mut b in bins { b.sort_unstable_by_key(|t| t.kind); self.tix.push(self.trees.len() as u32); self.trees.extend(b); } self.tix.push(self.trees.len() as u32);
     }

@@ -19,6 +19,6 @@ impl Snd {
     }
     pub fn thud(mut self, t0: f32, v: f32) -> Snd { let (n, o) = ((0.22 * SR) as usize, (t0 * SR) as usize); let mut ph = 0.0; for i in 0..n { let u = i as f32 / SR; ph += (75.0 + 70.0 * exp(-u * 30.0)) / SR; self.at(o + i, sin(TAU * ph) * exp(-u * 20.0) * v); } self }
     pub fn purr(mut self, d: f32, v: f32) -> Snd { let n = (d * SR) as usize; let mut ph = 0.0; for i in 0..n { let x = i as f32 / n as f32; let u = i as f32 / SR; ph += (560.0 + 70.0 * sin(PI * x)) / SR; let e = sin(PI * x); self.at(i, sin(TAU * ph) * e * (0.55 + 0.45 * sin(TAU * 23.0 * u)) * v); } self }
-    /// 맑은 종소리 (배경 음악, 깃털, 바람 고리)
+    /// 맑은 종소리 (배경 음악, 만남, 바람 고리)
     pub fn bell(mut self, t0: f32, f: f32, d: f32, v: f32) -> Snd { let (n, o) = ((d * SR) as usize, (t0 * SR) as usize); let mut p = 0.0f32; let dp = f / SR; for i in 0..n { p += dp; p -= floor(p); let u = i as f32 / SR; let e = exp(-u * 4.2 / d) * (1.0 - exp(-u * 260.0)) * (1.0 - ss(i as f32 / n as f32, 0.85, 1.0)); let q = TAU * p; self.at(o + i, (sin(q) + 0.30 * sin(2.0 * q) * exp(-u * 5.0) + 0.10 * sin(4.0 * q) * exp(-u * 12.0)) * e * v); } self }
 }

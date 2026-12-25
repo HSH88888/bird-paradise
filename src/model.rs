@@ -7,7 +7,7 @@ pub const SPAN: f32 = 0.92;
 pub const TAIL: f32 = 0.86;
 pub const CORD: f32 = 0.62;
 const KM: f32 = 15.99;
-pub static mut ST: [f32; 48] = [1.,1.,1.,1., 1.,0.62,1.,1., 1.,1.,1.,1., 1.,1.,1.,0., 247.,243.,236., 247.,243.,236., 190.,124.,46., 98.,68.,52., 54.,41.,36., 214.,142.,112., 4.,3.,4., 1.,0.,0., 0.,0.,0.,0., 0.,0.,0.,0.];
+pub static mut ST: [f32; 64] = [1.0; 64];
 pub fn st(i: usize) -> f32 { unsafe { ST[i] } }
 fn stc(i: usize) -> V3 { lin(st(i), st(i + 1), st(i + 2)) }
 pub fn sy(y: f32) -> f32 { -0.88 + (y + 0.88) * st(1) }
@@ -113,7 +113,13 @@ pub fn build(density: f32) -> Model {
     // 몸
     let mut m = sphere(80, 150); let p: Vec<V3> = m.p.iter().map(|d| b.body(*d)).collect(); m.p = p; normals(&mut m);
     let bel = |r: V3| { if st(40) > 0. && r.z > 0. { let (a, d) = (r.x / (0.66 * st(0)), (isy(r.y) + 0.36) / 0.66); ss(-(a * a + d * d) - 0.05 * sin(r.x * 40.) * sin(r.y * 33.), -1.06, -0.94) } else { 0. } };
-    b.mesh(&m, 0, 0.0, &|p| { let t = bel(p); (p, white * (1. - t) + belly * t, 0.0) });
+    let (pk, pc) = (st(49) as i32, stc(50)); let (pw1, pw2) = (Wave::new(9., 61), Wave::new(15., 62)); let by = st(0);
+    let pat = |r: V3, c: V3| -> V3 { let y = isy(r.y); let x = r.x / by; let z = r.z / by; let wob = 0.015 * sin(r.x * 31.) * sin(r.z * 27.); let t = match pk {
+        1 => { if z < 0. { 0. } else { let e = |s: f32| { let (a, d) = ((x - s * 0.33 * st(37)) / 0.36, (y - 0.50) / 0.35); a * a + d * d }; ss(-e(1.).min(e(-1.)) + wob * 6., -1.08, -0.94) } }
+        2 => ss(y + 0.10 * z + wob, 0.66, 0.71), 3 => ss(pw1.at(r), 0.55, 0.68) * ss(-y, -0.22, -0.10), 4 => ss(sin(y * 17. + 1.2 * z + wob * 20.), 0.10, 0.45) * ss(-y, -0.16, -0.06), 5 => ss(-abs(y - 0.545 - 0.05 * (abs(x) - 0.45)) + wob, -0.125, -0.10) * ss(z, -0.55, -0.45),
+        6 => ss(-y + wob, -0.30, 0.75), 7 => ss(-z + 0.22 * (y - 0.2) * 0. - 0.55 * ss(y, 0.62, 0.80) * -1. + wob, 0.02, 0.08), 8 => ss(pw2.at(r), 0.2, 1.1) * 0.75, _ => 0. }; c * (1. - t) + pc * t };
+    let sc = st(53);
+    b.mesh(&m, 0, 0.0, &|p| { let t = bel(p); (p, if t > 0.5 { belly } else { pat(p, white) }, 0.0) });
     let eye = [b.body(v3(0.468 * st(37), 0.545, 0.74).nrm()), b.body(v3(-0.468 * st(37), 0.545, 0.74).nrm())];
     let chk = [b.body(v3(0.700 * (0.5 + 0.5 * st(37)), 0.445 - 0.10 * (es * st(9) - 1.), 0.60).nrm()), b.body(v3(-0.700 * (0.5 + 0.5 * st(37)), 0.445 - 0.10 * (es * st(9) - 1.), 0.60).nrm())];
     let bk = b.body(v3(0.0, 0.560, 0.89).nrm());
@@ -127,7 +133,7 @@ pub fn build(density: f32) -> Model {
         let ao = (1.0 - 0.55 * cr) * (1.0 - 0.35 * exp(-(de - 0.120) / 0.035)) * (1.0 - 0.35 * exp(-(db - 0.86) / 0.14));
         let w = 0.05 * ss(r.y, 0.4, 0.95); let c = v3(white.x, white.y * (1.0 - 0.4 * w), white.z * (1.0 - 1.6 * w));
         let c = if st(40) > 0. && r.z > 0. { let (a, d) = (r.x / (0.66 * st(0)), (isy(r.y) + 0.36) / 0.66); let t = ss(-(a * a + d * d) - 0.05 * sin(r.x * 40.) * sin(r.y * 33.), -1.06, -0.94); c * (1. - t) + belly * t } else { c };
-        let mut ao = ao; if kn > 0. { let u = atan2(r.x, r.z) * 48. / TAU; let v = r.y * 13.; let x = abs(u - floor(u) - 0.5); let q = v - x * 1.1; let q = abs(q - floor(q) - 0.5) * 2.; ao *= 1. - kn * (0.62 * ss(q, 0.60, 1.0) + 0.45 * ss(x, 0.40, 0.5) + 0.40 * ss(-x, -0.07, 0.)); }
+        let t = bel(r); let c = pat(r, c) * (1. - t) + belly * t; let mut ao = ao; if sc > 0. { let u = atan2(r.x, r.z) * 26. / TAU; let v = r.y * 7.5; let row = floor(v); let x = u + if (row as i32) & 1 == 0 { 0.5 } else { 0. }; let x = x - floor(x) - 0.5; let y = v - row; let d = y - (0.25 + 1.6 * x * x); ao *= 1. - 0.42 * ss(-abs(d), -0.16, 0.) - 0.10 * ss(d, 0., 0.7); } if kn > 0. { let u = atan2(r.x, r.z) * 48. / TAU; let v = r.y * 13.; let x = abs(u - floor(u) - 0.5); let q = v - x * 1.1; let q = abs(q - floor(q) - 0.5) * 2.; ao *= 1. - kn * (0.62 * ss(q, 0.60, 1.0) + 0.45 * ss(x, 0.40, 0.5) + 0.40 * ss(-x, -0.07, 0.)); }
         let c = c * ao;
         Some((c, (1.0 - 0.25 * cr) * (1.0 - 0.30 * exp(-(de - 0.120) / 0.05)), r, 0.0))
     });
@@ -159,10 +165,10 @@ pub fn build(density: f32) -> Model {
     let m = pad(&tail, 0.070, 14, 60); b.mesh(&m, 3, 0.0, &|p| (v3(0., p.y, p.z), brown, clamp(p.x / TAIL, 0., 1.) * KM)); b.fur(&m, n_(17000. * st(6)), 0.032 * (0.4 + 0.6 * st(4)), 3, v3(0.8, 0., 0.), 0.9, 0.13, &|r| Some((brown, 1.0, v3(0., r.y, r.z), clamp(r.x / TAIL, 0., 1.) * KM)));
     // 발
     for part in 4..6 { for (an, rx, rz, ry, off) in [(0.0f32, 0.105f32, 0.18f32, 0.062f32, 0.11f32), (1.1, 0.095, 0.165, 0.06, 0.11), (-1.1, 0.095, 0.165, 0.06, 0.11), (0., 0.15, 0.13, 0.062, 0.)] {
-            let mut m = sphere(14, 26); for q in m.p.iter_mut() { let tp = if off > 0. { 1.0 - 0.45 * clamp(q.z, 0., 1.) } else { 1.0 }; let p = v3(q.x * rx * tp, q.y * ry, q.z * rz + off); let (c, s) = (cos(an), sin(an)); *q = v3(p.x * c + p.z * s, p.y - 0.085, -p.x * s + p.z * c + 0.05); }
+            let mut m = sphere(14, 26); for q in m.p.iter_mut() { let tp = if off > 0. { 1.0 - 0.45 * clamp(q.z, 0., 1.) } else { 1.0 }; let p = v3(q.x * rx * tp, q.y * ry, q.z * rz + off); let (c, s) = (cos(an), sin(an)); *q = v3(p.x * c + p.z * s, p.y - 0.085 - st(48), -p.x * s + p.z * c + 0.05); }
             normals(&mut m); b.mesh(&m, part, 0.0, &|p| (p, beak * 0.85, 0.0)); b.fur(&m, n_(1800.), 0.016, part, v3(0., 0., 0.2), 0.4, 0.12, &|r| Some((beak * 0.85, 1.0, r, 0.0))); }
-        let mut m = sphere(10, 16); for q in m.p.iter_mut() { *q = v3(q.x * 0.05, q.y * 0.10, q.z * 0.05 - 0.02); } normals(&mut m); b.mesh(&m, part, 3.0, &|p| (p, beak * 0.8, 0.0)); }
-    if st(15) == 1. { let c = b.m.crown; for i in 0..n_(5200.) { let k = (i % 3) as f32 - 1.; let j = v3(b.r.n(), b.r.n(), b.r.n()); let t = b.r.f(); let d = v3(k * 0.42, 0.9, -0.30 + 0.30 * (1. - abs(k))).nrm(); let ro = c + v3(k * 0.03, -0.03, 0.02) + d * (t * 0.27) + j * (0.030 * (1.15 - t)); let l = b.r.r(0.07, 0.15); b.strand(ro, (d + j * 0.16).nrm() * l, (d * 0.3 + v3(j.x, 0.2, j.z)).nrm(), stc(42) * (1. + 0.12 * j.y), 0, 0.0); } }
+        let mut m = sphere(10, 16); for q in m.p.iter_mut() { *q = v3(q.x * 0.05, q.y * (0.10 + st(48) * 0.55) - st(48) * 0.5, q.z * 0.05 - 0.02); } normals(&mut m); b.mesh(&m, part, 3.0, &|p| (p, beak * 0.8, 0.0)); }
+    let cr = st(15) as i32; if cr == 1 || cr >= 3 { let c0 = b.m.crown; let ear = [b.body(v3(0.42, 0.80, 0.12).nrm()), b.body(v3(-0.42, 0.80, 0.12).nrm())]; let lm = [1., 1., 1., 2.0, 1.25, 0.95][cr.min(5) as usize]; for i in 0..n_(if cr == 5 { 9000. } else { 5200. * lm }) { let k = if cr == 4 { if i % 2 == 0 { 0.7 } else { -0.7 } } else if cr == 5 { 0. } else { (i % 3) as f32 - 1. }; let c = if cr == 4 { ear[(i % 2) as usize] } else if cr == 5 { c0 + v3(0., 0.02, 0.44 - 0.17 * (i % 5) as f32) } else { c0 }; let j = v3(b.r.n(), b.r.n(), b.r.n()); let t = b.r.f(); let d = if cr == 3 { v3(k * 0.16, 0.95, -0.30 - 0.22 * abs(k)).nrm() } else if cr == 5 { v3(0., 1., 0.1) } else { v3(k * 0.42, 0.9, -0.30 + 0.30 * (1. - abs(k))).nrm() }; let ro = c + v3(k * 0.03, -0.03, 0.02) + d * (t * 0.27 * lm) + j * (0.030 * (1.15 - t)); let l = b.r.r(0.07, 0.15); b.strand(ro, (d + j * 0.16).nrm() * l, (d * 0.3 + v3(j.x, 0.2, j.z)).nrm(), stc(42) * (1. + 0.12 * j.y), 0, 0.0); } }
     // 머리 끈
     if st(15) == 0. { for side in [1.0f32, -1.0] { let n = 56; let b0 = (b.m.verts.len() / VS) as u32;
         for i in 0..n { let a = i as f32 / (n - 1) as f32; let s = CORD * pow(sin(PI * 0.5 * a), 0.9); let q = clamp(s / CORD, 0., 1.); let w = side * 0.085 * pow(clamp(sin(PI * pow(q, 1.7)), 0., 1.), 0.8);

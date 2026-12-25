@@ -29,6 +29,7 @@ extern "C" {
     pub fn js_wind(v: f32);
     pub fn js_event(k: i32, v: f32);
     fn js_play(p: *const f32, n: usize, rate: f32);
+    fn js_text(p: *const u8, n: usize);
     fn js_say(p: *const u8, n: usize);
     pub fn g_ntex(sz: i32, p: *const u8) -> i32;
 }
@@ -46,3 +47,4 @@ pub fn tex2(k: i32, w: usize, h: usize, d: &[u8]) -> i32 { unsafe { g_tex2(k, w 
 pub fn bytes(d: &[f32]) -> &[u8] { unsafe { core::slice::from_raw_parts(d.as_ptr() as *const u8, d.len() * 4) } }
 pub fn vre(b: i32, d: &[f32]) { unsafe { g_re(0, b, d.as_ptr() as *const u8, d.len() * 4) } }
 pub fn ire(b: i32, d: &[u32]) { unsafe { g_re(1, b, d.as_ptr() as *const u8, d.len() * 4) } }
+pub fn text(s: &str) { unsafe { js_text(s.as_ptr(), s.len()) } }
