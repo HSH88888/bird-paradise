@@ -2,7 +2,7 @@
 #![no_std]
 #![allow(static_mut_refs)]
 extern crate alloc;
-mod flyer; mod game; mod gl; mod island; mod math; mod mesh; mod model; mod shaders; mod sound; mod style;
+mod flyer; mod game; mod gl; mod island; mod isle; mod math; mod mesh; mod model; mod shaders; mod sound; mod style;
 use alloc::{string::String, vec, vec::Vec};
 use game::*; use island::*; use math::*; use model::*;
 
@@ -25,15 +25,15 @@ impl Skin {
     fn new(st: &[f32; 48], dens: f32) -> Skin { unsafe { model::ST = *st; } let m = build(dens); let mb = gl::vbuf(&m.verts); let ib = gl::ibuf(&m.tris); let fb = gl::vbuf(&m.fur); let vm = gl::vao(); unsafe { for i in 0..4 { gl::g_attr(mb, i, 3, 48, i * 12, 0); } gl::g_ibo(ib); } let vf = gl::vao(); unsafe { for i in 0..4 { gl::g_attr(fb, i, 3, 52, i * 12, 1); } gl::g_attr(fb, 4, 1, 52, 48, 1); } Skin { m, vm, vf, mb, ib, fb } }
     fn re(&mut self, st: &[f32; 48], dens: f32) { unsafe { model::ST = *st; } self.m = build(dens); gl::vre(self.mb, &self.m.verts); gl::ire(self.ib, &self.m.tris); gl::vre(self.fb, &self.m.fur); }
 }
-struct Shape { vao: i32, n: i32 }
-fn tree_shape(m: &mesh::Mesh) -> Shape { let b = gl::vbuf(&m.v); let i = gl::ibuf(&m.t); let vao = gl::vao(); unsafe { gl::g_attr(b, 0, 3, 32, 0, 0); gl::g_attr(b, 1, 3, 32, 12, 0); gl::g_attr(b, 2, 2, 32, 24, 0); gl::g_ibo(i); } Shape { vao, n: m.t.len() as i32 } }
-fn prop_shape(m: &mesh::Mesh) -> Shape { let b = gl::vbuf(&m.v); let i = gl::ibuf(&m.t); let vao = gl::vao(); unsafe { for k in 0..3 { gl::g_attr(b, k, 3, 36, k * 12, 0); } gl::g_ibo(i); } Shape { vao, n: m.t.len() as i32 } }
+struct Shape { vao: i32, n: i32, vb: i32 }
+fn tree_shape(m: &mesh::Mesh) -> Shape { let b = gl::vbuf(&m.v); let i = gl::ibuf(&m.t); let vao = gl::vao(); unsafe { gl::g_attr(b, 0, 3, 32, 0, 0); gl::g_attr(b, 1, 3, 32, 12, 0); gl::g_attr(b, 2, 2, 32, 24, 0); gl::g_ibo(i); } Shape { vao, n: m.t.len() as i32, vb: b } }
+fn prop_shape(m: &mesh::Mesh) -> Shape { let b = gl::vbuf(&m.v); let i = gl::ibuf(&m.t); let vao = gl::vao(); unsafe { for k in 0..3 { gl::g_attr(b, k, 3, 36, k * 12, 0); } gl::g_ibo(i); } Shape { vao, n: m.t.len() as i32, vb: b } }
 const CH: usize = 16;
 struct Chunk { c: V3, r: f32, wet: bool }
 struct TBin { c: V3, r: f32, a: u32, m: u32, b: u32 }
 struct App {
-    isl: Island, g: Option<Game>, rec: style::Recipe, stage: usize, skins: Vec<Skin>, pr: Vec<i32>, ve: i32, tt: i32, sh: i32, nt: i32, th: i32, tc: i32, tn: i32, grid: Vec<Shape>, cbuf: i32, chunks: Vec<Chunk>, bins: Vec<TBin>, tbuf: i32, tsh: Vec<Shape>, imp: i32, leafb: i32, leafn: i32, grass: i32, trunk: Shape, nestm: Shape, ringm: Shape, feam: Shape, cloud: i32, ncl: i32, partb: i32, partv: i32,
-    w: f32, h: f32, dpr: f32, res: f32, shown: f32, avg: f32, slow: f32, q: usize, tab: Vec<f32>, hud: [f32; 48], save: [f32; 8], map: Vec<u8>, dirty: f32, rough: bool, base: f32,
+    isl: Island, kind: usize, once: bool, plain: i32, light: Shape, lightp: Option<V3>, g: Option<Game>, rec: style::Recipe, stage: usize, skins: Vec<Skin>, pr: Vec<i32>, ve: i32, tt: i32, sh: i32, nt: i32, th: i32, tc: i32, tn: i32, grid: Vec<Shape>, cbuf: i32, chunks: Vec<Chunk>, bins: Vec<TBin>, tbuf: i32, tsh: Vec<Shape>, imp: i32, leafb: i32, leafn: i32, grass: i32, trunk: Shape, nestm: Shape, ringm: Shape, feam: Shape, cloud: i32, ncl: i32, partb: i32, partv: i32,
+    w: f32, h: f32, dpr: f32, res: f32, shown: f32, avg: f32, slow: f32, q: usize, tab: Vec<f32>, hud: [f32; 48], save: [f32; 8], map: Vec<u8>, dirty: f32, rough: bool, 
 }
 static mut APP: Option<App> = None;
 fn app() -> &'static mut App { unsafe { APP.as_mut().unwrap() } }
@@ -42,13 +42,13 @@ fn game() -> &'static mut Game { app().g.as_mut().unwrap() }
 #[no_mangle] pub extern "C" fn start() {
     use shaders::*; let sh = |v: &str, f: &str, bird: bool| { let mut a = String::from(HEAD).replace("gl_FRAG", "vec2(0.)"); if bird { a.push_str(DEFORM); } a.push_str(v); let mut b = String::from(HEAD).replace("gl_FRAG", "gl_FragCoord.xy"); b.push_str(f); gl::prog(&a, &b) };
     let pr = vec![sh(SHADOW_V, SHADOW_F, true), sh(MESH_V, MESH_F, true), sh(FUR_V, FUR_F, true), sh(FULL_V, SKY_F, false), sh(TER_V, TER_F, false), sh(WAT_V, WAT_F, false), sh(TREE_V, TREE_F, false), sh(IMP_V, IMP_F, false), sh(GRASS_V, FUR_F, false), sh(PROP_V, PROP_F, false), sh(CLOUD_V, CLOUD_F, false), sh(BEAM_V, BEAM_F, false), sh(PART_V, PART_F, false)];
-    let z = || Shape { vao: 0, n: 0 }; unsafe { APP = Some(App { isl: Island::new(), g: None, rec: style::DEF, stage: 0, skins: Vec::new(), pr, ve: gl::vao(), tt: gl::g_ftex(3, (NP * NF) as i32), sh: gl::g_shadow(1024), nt: 0, th: 0, tc: 0, tn: 0, grid: Vec::new(), cbuf: 0, chunks: Vec::new(), bins: Vec::new(), tbuf: 0, tsh: Vec::new(), imp: 0, leafb: 0, leafn: 0, grass: 0, trunk: z(), nestm: z(), ringm: z(), feam: z(), cloud: 0, ncl: 0, partb: 0, partv: 0, w: 1., h: 1., dpr: 1., res: 1., shown: 1., avg: 16., slow: 0., q: 1, tab: vec![0.; NP * NF * 12], hud: [0.; 48], save: [0.; 8], map: Vec::new(), dirty: 0., rough: false, base: 97. }); }
+    let z = || Shape { vao: 0, n: 0, vb: 0 }; unsafe { APP = Some(App { isl: Island::new(0), kind: 0, once: false, plain: 0, light: z(), lightp: None, g: None, rec: style::DEF, stage: 0, skins: Vec::new(), pr, ve: gl::vao(), tt: gl::g_ftex(3, (NP * NF) as i32), sh: gl::g_shadow(1024), nt: 0, th: 0, tc: 0, tn: 0, grid: Vec::new(), cbuf: 0, chunks: Vec::new(), bins: Vec::new(), tbuf: 0, tsh: Vec::new(), imp: 0, leafb: 0, leafn: 0, grass: 0, trunk: z(), nestm: z(), ringm: z(), feam: z(), cloud: 0, ncl: 0, partb: 0, partv: 0, w: 1., h: 1., dpr: 1., res: 1., shown: 1., avg: 16., slow: 0., q: 1, tab: vec![0.; NP * NF * 12], hud: [0.; 48], save: [0.; 8], map: Vec::new(), dirty: 0., rough: false}); }
 }
 /// 섬과 새를 조금씩 만든다. 1 을 돌려주면 준비 끝
 #[no_mangle] pub extern "C" fn gen() -> f32 {
     let a = app(); if a.stage == 0 { let p = a.isl.step(); if p >= 1. { a.stage = 1; } return p * 0.80; }
-    match a.stage { 1 => { let nz = noise(256); a.nt = unsafe { gl::g_ntex(256, nz.as_ptr()) }; } 2 => a.world(), 3 => { let st = style::build(&a.rec); a.skins.push(Skin::new(&st, 0.42)); } 4..=7 => { let st = style::build(&style::FRIENDS[a.stage - 4]); a.skins.push(Skin::new(&st, 0.15)); }
-        _ => { let nest = v3(0., a.base + 58., 40.); let mut g = Game::new(&a.isl, style::build(&a.rec), nest); g.load(&a.save); g.w = a.w; g.h = a.h; a.clear_trees(&g); g.snap(&a.isl); a.map = a.isl.map(); a.g = Some(g); return 1.; } }
+    match a.stage { 1 => { if !a.once { let nz = noise(256); a.nt = unsafe { gl::g_ntex(256, nz.as_ptr()) }; } } 2 => a.world(), 3 => { if !a.once { let st = style::build(&a.rec); a.skins.push(Skin::new(&st, 0.42)); } } 4..=7 => { let st = style::build(&isle::T[a.isl.k].friends[a.stage - 4]); if a.once { a.skins[a.stage - 3].re(&st, 0.15); } else { a.skins.push(Skin::new(&st, 0.15)); } }
+        _ => { a.once = true; let nest = a.isl.hub + v3(0., 58., 40.); let mut g = Game::new(&a.isl, style::build(&a.rec), nest); g.load(&a.save); g.w = a.w; g.h = a.h; a.clear_trees(&g); g.snap(&a.isl); a.map = a.isl.map(); a.g = Some(g); return 1.; } }
     a.stage += 1; 0.80 + 0.19 * a.stage as f32 / 9.
 }
 /// 여러 크기의 무늬가 겹친 이어 붙는 잡음 그림 (풀밭·모래·바위·물결)
@@ -60,15 +60,17 @@ fn noise(n: usize) -> Vec<u8> {
         let (mut lo, mut hi) = (1e9f32, -1e9f32); for v in &f { lo = lo.min(*v); hi = hi.max(*v); } for i in 0..n * n { o[i * 4 + ch] = ((f[i] - lo) / (hi - lo) * 255.) as u8; } }
     o
 }
+/// 다른 섬으로. 지금 섬을 치우고 새 섬을 만들기 시작한다 (gen 을 1 이 될 때까지 부른다)
+#[no_mangle] pub extern "C" fn travel(k: i32) { let a = app(); a.g = None; a.bins.clear(); a.chunks.clear(); a.isl.h = Vec::new(); a.isl.w = Vec::new(); a.isl.col = Vec::new(); a.isl.nrm = Vec::new(); a.isl.trees = Vec::new(); a.isl = Island::new((k as usize).min(3)); a.stage = 0; a.save = [0.; 8]; }
 #[no_mangle] pub extern "C" fn resize(w: f32, h: f32, dpr: f32) { let a = app(); let k = |w: f32, h: f32| if w / h < 0.72 { 0 } else if w / h > 1.38 { 2 } else { 1 }; let old = k(a.w, a.h); a.w = w; a.h = h; a.dpr = dpr; if let Some(g) = &mut a.g { g.w = w; g.h = h; if old != k(w, h) { g.touch(3, -1, 0., 0.); g.release(); } } }
 #[no_mangle] pub extern "C" fn layout() -> i32 { let a = app(); let r = a.w / a.h; if r < 0.72 { 0 } else if r > 1.38 { 2 } else { 1 } }
 #[no_mangle] pub extern "C" fn resolution() -> f32 { let a = app(); a.shown = a.res; a.res }
-#[no_mangle] pub extern "C" fn touch(kind: i32, id: i32, x: f32, y: f32) { game().touch(kind, id, x, y); }
+#[no_mangle] pub extern "C" fn touch(kind: i32, id: i32, x: f32, y: f32) { if let Some(g) = &mut app().g { g.touch(kind, id, x, y); } }
 /// 0 모험 시작 1 앉기/날기 2 처음 화면 3 꾸미기 열기 4 꾸미기 닫기 5 이야기 새로 시작 6 폴짝
-#[no_mangle] pub extern "C" fn button(k: i32) { let a = app(); let g = a.g.as_mut().unwrap(); match k { 0 => g.start(), 1 => g.perch(&a.isl), 2 => { g.go_home(); } 3 => g.edit(true), 4 => g.edit(false), 5 => { g.new_story(); g.go_home(); } _ => { g.me.jump(4.6); g.me.happy = 1.; } } }
-#[no_mangle] pub extern "C" fn boost(on: i32) { let g = game(); g.boost = on != 0 && g.mode == Mode::Fly; }
+#[no_mangle] pub extern "C" fn button(k: i32) { let a = app(); let Some(g) = a.g.as_mut() else { return }; match k { 0 => g.start(), 1 => g.perch(&a.isl), 2 => { g.go_home(); } 3 => g.edit(true), 4 => g.edit(false), 5 => { g.new_story(); g.go_home(); } _ => { g.me.jump(4.6); g.me.happy = 1.; } } }
+#[no_mangle] pub extern "C" fn boost(on: i32) { let Some(g) = app().g.as_mut() else { return }; g.boost = on != 0 && g.mode == Mode::Fly; }
 /// 0 소리 1 음악 2 위아래 반대 3 보이는 거리(0 가까이 1 보통 2 멀리)
-#[no_mangle] pub extern "C" fn option(k: i32, v: f32) { let a = app(); if k == 3 { a.q = (v as usize).min(2); return; } let g = a.g.as_mut().unwrap(); let on = v > 0.5; match k { 0 => g.snd = on, 1 => g.music = on, _ => g.invert = on } }
+#[no_mangle] pub extern "C" fn option(k: i32, v: f32) { let a = app(); if k == 3 { a.q = (v as usize).min(2); return; } let Some(g) = a.g.as_mut() else { return }; let on = v > 0.5; match k { 0 => g.snd = on, 1 => g.music = on, _ => g.invert = on } }
 /// 새 꾸미기: 값 하나를 바꾼다. 그림은 잠깐 모았다가 새로 만든다
 #[no_mangle] pub extern "C" fn design(i: i32, v: f32) { let a = app(); a.rec[(i as usize).min(style::RN - 1)] = v; a.dirty = 0.10; a.rough = true; }
 #[no_mangle] pub extern "C" fn recipe_ptr() -> *mut f32 { app().rec.as_mut_ptr() }
@@ -97,14 +99,16 @@ fn m34(r: &M3, s: f32, p: V3) -> [f32; 12] { let a = &r.0; [a[0] * s, a[1] * s, 
 impl App {
     /// 땅, 물, 나무, 구름의 그림 재료를 그래픽카드에 올린다
     fn world(&mut self) {
-        let i = &self.isl; self.base = i.ground(0., 0.); let mut hw = Vec::with_capacity(N * N * 2); for o in 0..N * N { hw.push(i.h[o]); hw.push(i.w[o]); } self.th = gl::tex2(0, N, N, gl::bytes(&hw)); self.tc = gl::tex2(1, N, N, &i.col); self.tn = gl::tex2(1, N, N, &i.nrm);
-        for lod in 0..5 { let s = 1usize << lod; let n = 64 / s; let mut m = mesh::Mesh::default(); for y in 0..=n { for x in 0..=n { m.v.extend_from_slice(&[(x * s) as f32, (y * s) as f32, 0.]); } } let w = (n + 1) as u32; for y in 0..n as u32 { for x in 0..n as u32 { let a = y * w + x; m.t.extend_from_slice(&[a, a + w, a + 1, a + 1, a + w, a + w + 1]); } }
+        for t in [self.th, self.tc, self.tn] { if t > 0 { unsafe { gl::g_free(0, t) } } } for b in [self.tbuf, self.leafb] { if b > 0 { unsafe { gl::g_free(1, b) } } } if self.isl.k == 0 { self.isl.hub.y = self.isl.ground(0., 0.); } let i = &self.isl; self.kind = i.k; let mut hw = Vec::with_capacity(N * N * 2); for o in 0..N * N { hw.push(i.h[o]); hw.push(i.w[o]); } self.th = gl::tex2(0, N, N, gl::bytes(&hw)); self.tc = gl::tex2(1, N, N, &i.col); self.tn = gl::tex2(1, N, N, &i.nrm);
+        for lod in 0..if self.once { 0 } else { 5 } { let s = 1usize << lod; let n = 64 / s; let mut m = mesh::Mesh::default(); for y in 0..=n { for x in 0..=n { m.v.extend_from_slice(&[(x * s) as f32, (y * s) as f32, 0.]); } } let w = (n + 1) as u32; for y in 0..n as u32 { for x in 0..n as u32 { let a = y * w + x; m.t.extend_from_slice(&[a, a + w, a + 1, a + 1, a + w, a + w + 1]); } }
             for e in 0..4 { for q in 0..=n { let (x, y) = [(q, 0), (q, n), (0, q), (n, q)][e]; let b = (m.v.len() / 3) as u32; m.v.extend_from_slice(&[(x * s) as f32, (y * s) as f32, 1.]); if q < n { let a = (y * (n + 1) + x) as u32; let a2 = a + if e < 2 { 1 } else { w }; m.t.extend_from_slice(&[a, a2, b, a2, b + 1, b]); } } }
-            let b = gl::vbuf(&m.v); let ib = gl::ibuf(&m.t); let vao = gl::vao(); unsafe { gl::g_attr(b, 0, 3, 12, 0, 0); gl::g_ibo(ib); } self.grid.push(Shape { vao, n: m.t.len() as i32 }); }
-        self.cbuf = gl::vbuf(&vec![0.; 1024 * 4]);
+            let b = gl::vbuf(&m.v); let ib = gl::ibuf(&m.t); let vao = gl::vao(); unsafe { gl::g_attr(b, 0, 3, 12, 0, 0); gl::g_ibo(ib); } self.grid.push(Shape { vao, n: m.t.len() as i32, vb: b }); }
+        if !self.once { self.cbuf = gl::vbuf(&vec![0.; 1024 * 4]); }
         for cj in 0..CH { for ci in 0..CH { let (mut lo, mut hi, mut wet) = (1e9f32, -1e9f32, false); for y in (0..=64).step_by(2) { for x in (0..=64).step_by(2) { let o = (cj * 64 + y) * N + ci * 64 + x; lo = lo.min(i.h[o]); hi = hi.max(i.h[o]).max(i.w[o]); wet |= i.w[o] > 0.; } } let e = 64. * CELL; let c = v3(-S + (ci as f32 + 0.5) * e, (lo + hi) * 0.5, -S + (cj as f32 + 0.5) * e); let r = sqrt(e * e * 0.5 + (hi - lo) * (hi - lo) * 0.25); self.chunks.push(Chunk { c, r: if hi < -40. { 0. } else { r }, wet }); } }
-        for m in [mesh::pompom(0), mesh::pompom(1), mesh::conifer(0), mesh::conifer(1), mesh::puff()] { self.tsh.push(tree_shape(&m)); } self.imp = gl::vao();
-        let nest = v3(0., self.base + 58., 40.); let (tr, leaf) = mesh::grand(self.base, nest); self.trunk = prop_shape(&tr); self.leafn = (leaf.len() / 8) as i32; self.leafb = gl::vbuf(&leaf); self.nestm = prop_shape(&mesh::nest()); self.ringm = prop_shape(&mesh::ring()); self.feam = prop_shape(&mesh::feather());
+        let nest = i.hub + v3(0., 58., 40.); let (tr, leaf) = mesh::grand(i.hub, nest, &isle::T[i.k].crown); self.leafn = (leaf.len() / 8) as i32; self.leafb = gl::vbuf(&leaf); self.lightp = i.light();
+        if self.once { gl::vre(self.trunk.vb, &tr.v); return; } self.trunk = prop_shape(&tr); self.light = prop_shape(&mesh::lighthouse());
+        for m in [mesh::pompom(0), mesh::pompom(1), mesh::conifer(0), mesh::conifer(1), mesh::puff(), mesh::palm(0), mesh::palm(1)] { self.tsh.push(tree_shape(&m)); } self.imp = gl::vao();
+        self.nestm = prop_shape(&mesh::nest()); self.ringm = prop_shape(&mesh::ring()); self.feam = prop_shape(&mesh::feather());
         let mut r = Rng(60601); let mut g = Vec::new(); for _ in 0..15000 { g.extend_from_slice(&[r.r(0., 64.), r.r(0., 64.), r.r(0.45, 1.05), r.r(0., TAU), r.r(0.75, 1.2), r.r(0.05, 0.40), r.r(0., 6.28), r.r(0.8, 1.4)]); } let gb = gl::vbuf(&g); self.grass = gl::vao(); unsafe { gl::g_attr(gb, 0, 4, 32, 0, 1); gl::g_attr(gb, 1, 4, 32, 16, 1); }
         let mut c = Vec::new(); for _ in 0..42 { let p = v3(r.r(-4200., 4200.), r.r(400., 720.), r.r(-3900., 3900.)); let k = 5 + (r.next() % 5) as i32; let s = r.r(60., 130.); for j in 0..k { let u = j as f32 / (k - 1) as f32 * 2. - 1.; c.extend_from_slice(&[p.x + u * s * 1.7, p.y + r.r(-0.1, 0.22) * s * (1. - u * u), p.z + r.r(-0.5, 0.5) * s, s * (1. - 0.45 * u * u) * r.r(0.75, 1.1), r.f() * 7., r.f() * 7., 0.88, r.r(0.52, 0.68)]); } } self.ncl = (c.len() / 8) as i32; let cb = gl::vbuf(&c); self.cloud = gl::vao(); unsafe { gl::g_attr(cb, 0, 4, 32, 0, 1); gl::g_attr(cb, 1, 4, 32, 16, 1); }
         self.partb = gl::vbuf(&vec![0.; 400 * 12]); self.partv = gl::vao(); for k in 0..3 { unsafe { gl::g_attr(self.partb, k, 4, 48, k * 16, 1); } }
@@ -114,7 +118,7 @@ impl App {
         self.tbuf = gl::vbuf(&d); let e = 2. * S / TC as f32; for j in 0..TC { for i in 0..TC { let k = j * TC + i; let (a, b) = (self.isl.tix[k], self.isl.tix[k + 1]); if a == b { continue; } let ts = &self.isl.trees[a as usize..b as usize]; let m = a + ts.iter().filter(|t| t.kind == 0).count() as u32; let (mut lo, mut hi) = (1e9f32, -1e9f32); for t in ts { lo = lo.min(t.p.y); hi = hi.max(t.p.y + 24.); } self.bins.push(TBin { c: v3(-S + (i as f32 + 0.5) * e, (lo + hi) * 0.5, -S + (j as f32 + 0.5) * e), r: sqrt(e * e * 0.5 + (hi - lo) * (hi - lo) * 0.25), a, m, b }); } } }
 }
 #[no_mangle] pub extern "C" fn frame(ms: f32) {
-    let a = app(); let dt = clamp(ms * 0.001, 0.001, 0.05); { let g = a.g.as_mut().unwrap(); let n = if dt > 0.026 { 2 } else { 1 }; for _ in 0..n { g.step(dt / n as f32, &a.isl); } }
+    let a = app(); if a.g.is_none() { return; } let dt = clamp(ms * 0.001, 0.001, 0.05); { let g = a.g.as_mut().unwrap(); let n = if dt > 0.026 { 2 } else { 1 }; for _ in 0..n { g.step(dt / n as f32, &a.isl); } }
     if a.dirty > 0. { a.dirty -= dt; if a.dirty <= 0. { let st = style::build(&a.rec); a.skins[0].re(&st, if a.rough { 0.16 } else { 0.42 }); a.g.as_mut().unwrap().me.st = st; if a.rough { a.rough = false; a.dirty = 0.45; } } }
     if ms < 200. { a.avg += (ms - a.avg) * 0.05; } a.slow += dt; if a.slow > 1.5 { a.slow = 0.; if a.avg > 23. && a.res > 0.55 { a.res *= 0.88; } else if a.avg < 17.6 && a.res < 1. { a.res = (a.res * 1.06).min(1.); } }
     a.draw();
@@ -124,7 +128,7 @@ impl App {
         let g = self.g.as_ref().unwrap(); let c = g.view(); let sk = sky(g.day); let l = self.isl.sun; let hl = sqrt(l.x * l.x + l.z * l.z); let sd = v3(l.x / hl * cos(sk.el), sin(sk.el), l.z / hl * cos(sk.el)); let (pw, ph) = (floor(self.w * self.dpr * self.shown), floor(self.h * self.dpr * self.shown));
         let far = [1700., 3600., 6200.][self.q]; let qk = [0.65, 1., 1.35][self.q]; let sx = v3(0., 1., 0.).cross(l).nrm(); let sy = l.cross(sx); let gh = Game::surf(&self.isl, g.me.pos.x, g.me.pos.z); let gnd = [0.16 * sk.li[0], 0.20 * sk.li[1], 0.10 * sk.li[2]]; let in_nest = (g.me.pos - g.nest).len() < 7.; let bh = if in_nest { 500. } else { (g.me.pos.y - 0.9 - gh).max(0.) };
         // 공통 값. o 는 원점(새를 그릴 때는 그 새의 자리)
-        let com = |p: i32, o: V3, sc: V3| { let e = c.e - o; let cam = [c.x.x, c.x.y, c.x.z, -c.x.dot(e), c.y.x, c.y.y, c.y.z, -c.y.dot(e), c.z.x, c.z.y, c.z.z, -c.z.dot(e)]; unsafe { gl::g_use(p); for (n, k) in [("uT", 0), ("uS", 1), ("uN", 3), ("uH", 4), ("uC", 5), ("uNr", 6), ("uMode", 1)] { gl::g_ui(gl::loc(p, n), k); } } gl::u(p, "uCam[0]", 4, &cam); gl::u(p, "uEye", 3, &[e.x, e.y, e.z]); gl::u(p, "uPrj", 4, &[c.fx, c.fy, pw, ph]); gl::u(p, "uL", 3, &[l.x, l.y, l.z]); gl::u(p, "uShC", 4, &[sc.x, sc.y, sc.z, 2.3]); gl::u(p, "uShX", 3, &[sx.x, sx.y, sx.z]); gl::u(p, "uShY", 3, &[sy.x, sy.y, sy.z]); gl::u(p, "uTime", 1, &[g.time]); gl::u(p, "uLi[0]", 3, &sk.li); gl::u(p, "uExp", 1, &[0.74]); gl::u(p, "uSky[0]", 3, &sk.sky); gl::u(p, "uSd", 3, &[sd.x, sd.y, sd.z]); gl::u(p, "uFar", 1, &[far]); gl::u(p, "uGnd", 3, &gnd); gl::u(p, "uBird", 4, &[g.me.pos.x, bh, g.me.pos.z, g.skim]); };
+        let com = |p: i32, o: V3, sc: V3| { let e = c.e - o; let cam = [c.x.x, c.x.y, c.x.z, -c.x.dot(e), c.y.x, c.y.y, c.y.z, -c.y.dot(e), c.z.x, c.z.y, c.z.z, -c.z.dot(e)]; unsafe { gl::g_use(p); for (n, k) in [("uT", 0), ("uS", 1), ("uN", 3), ("uH", 4), ("uC", 5), ("uNr", 6), ("uMode", 1)] { gl::g_ui(gl::loc(p, n), k); } } gl::u(p, "uCam[0]", 4, &cam); gl::u(p, "uEye", 3, &[e.x, e.y, e.z]); gl::u(p, "uPrj", 4, &[c.fx, c.fy, pw, ph]); gl::u(p, "uL", 3, &[l.x, l.y, l.z]); gl::u(p, "uShC", 4, &[sc.x, sc.y, sc.z, 2.3]); gl::u(p, "uShX", 3, &[sx.x, sx.y, sx.z]); gl::u(p, "uShY", 3, &[sy.x, sy.y, sy.z]); gl::u(p, "uTime", 1, &[g.time]); gl::u(p, "uLi[0]", 3, &sk.li); gl::u(p, "uExp", 1, &[0.74]); gl::u(p, "uSky[0]", 3, &sk.sky); gl::u(p, "uSd", 3, &[sd.x, sd.y, sd.z]); gl::u(p, "uFar", 1, &[far]); gl::u(p, "uGnd", 3, &gnd); gl::u(p, "uLava", 1, &[(self.kind == 2) as i32 as f32]); gl::u(p, "uBird", 4, &[g.me.pos.x, bh, g.me.pos.z, g.skim]); };
         let z = V3::default(); let lx = sqrt(1. + 1. / (c.fx * c.fx)); let ly = sqrt(1. + 1. / (c.fy * c.fy)); let see = |p: V3, r: f32| { let d = p - c.e; let v = v3(d.dot(c.x), d.dot(c.y), d.dot(c.z)); v.z > -r && v.z < far * 1.06 + r && abs(v.x) < v.z / c.fx + r * lx && abs(v.y) < v.z / c.fy + r * ly };
         let nt = self.skins[0].m.tris.len() as i32; let mut tab = core::mem::take(&mut self.tab);
         unsafe {
@@ -137,13 +141,13 @@ impl App {
                 if d < 90. { com(q, f.pos, sc); bird(q, &s.m, f); gl::u(q, "uBr[0]", 4, &[0.; 8]); gl::u(q, "uBrV", 3, &[0., 1., 0.]); let tot = (s.m.fur.len() / FS) as f32; let cnt = floor(tot * clamp(16. / d, 0.25, 1.)); gl::u(q, "uWid", 1, &[0.0103 * sqrt(250000. / cnt).min(3.6)]); gl::g_draw(s.vf, 1, 5, cnt as i32, 0); } }
             // 할아버지 나무, 둥지, 고리, 깃털
             let id = M3::diag(1., 1., 1.); let p = self.pr[9]; com(p, z, z); let prop = |s: &Shape, m: [f32; 12], em: [f32; 4]| { gl::u(p, "uM[0]", 4, &m); gl::u(p, "uEm", 4, &em); gl::g_draw(s.vao, 0, s.n, 0, 1); };
-            if see(v3(0., self.base + 60., 0.), 90.) { prop(&self.trunk, m34(&id, 1., z), [0., 0., 0., 1.]); prop(&self.nestm, m34(&id, 1., g.nest + v3(0., 0., 0.)), [0., 0., 0., 0.4]); }
+            let hub = self.isl.hub; if let Some(q) = self.lightp { if see(q + v3(0., 25., 0.), 32.) { prop(&self.light, m34(&id, 1., q), [0.12, 0.12, 0.12, 0.]); } } if see(hub + v3(0., 60., 0.), 90.) { prop(&self.trunk, m34(&id, 1., z), [0., 0., 0., 1.]); prop(&self.nestm, m34(&id, 1., g.nest + v3(0., 0., 0.)), [0., 0., 0., 0.4]); }
             for r in &g.rings { if r.got <= 0. && see(r.p, 8.) && (r.p - c.e).len() < 1500. * qk { prop(&self.ringm, m34(&M3::ry(r.yaw), 1. + 0.03 * sin(g.time * 3. + r.p.x), r.p), [0.75, 0.62, 0.40, 0.]); } }
             for (i, f) in g.feat.iter().enumerate() { if !g.got[i] && see(*f, 4.) && (*f - c.e).len() < 1200. * qk { prop(&self.feam, m34(&(M3::ry(g.time * 1.5 + i as f32) * M3::rz(0.35)), 1.5, *f + v3(0., 0.4 * sin(g.time * 2. + i as f32), 0.)), [0.55, 0.42, 0.20, 0.]); } }
             // 나무
             let mut runs: [Vec<(u32, u32)>; 6] = Default::default(); for b in &self.bins { if !see(b.c, b.r) { continue; } let d = ((b.c - c.e).len() - b.r * 0.7).max(0.); let lod = if d < 60. * qk { 0 } else if d < 330. * qk { 1 } else { 2 }; if b.m > b.a { runs[lod * 2].push((b.a, b.m)); } if b.b > b.m { runs[lod * 2 + 1].push((b.m, b.b)); } }
-            let p = self.pr[6]; com(p, z, z); gl::g_state(1, 0); for (r, s) in [(0, 0), (1, 2), (2, 1), (3, 3)] { for (x, y) in &runs[r] { gl::g_many(self.tsh[s].vao, 0, self.tsh[s].n, (*y - *x) as i32, 1, self.tbuf, 3, *x as i32 * 32); } } if see(v3(0., self.base + 90., 0.), 75.) { gl::g_many(self.tsh[4].vao, 0, self.tsh[4].n, self.leafn, 1, self.leafb, 3, 0); }
-            let p = self.pr[7]; com(p, z, z); for r in 4..6 { gl::u(p, "uCon", 1, &[(r - 4) as f32]); for (x, y) in &runs[r] { gl::g_many(self.imp, 1, 4, (*y - *x) as i32, 0, self.tbuf, 3, *x as i32 * 32); } }
+            let p = self.pr[6]; com(p, z, z); gl::g_state(1, 0); let pm = self.kind >= 2; for (r, s) in [(0, 0), (1, if pm { 5 } else { 2 }), (2, 1), (3, if pm { 6 } else { 3 })] { for (x, y) in &runs[r] { gl::g_many(self.tsh[s].vao, 0, self.tsh[s].n, (*y - *x) as i32, 1, self.tbuf, 3, *x as i32 * 32); } } if see(hub + v3(0., 90., 0.), 75.) { gl::g_many(self.tsh[4].vao, 0, self.tsh[4].n, self.leafn, 1, self.leafb, 3, 0); }
+            let p = self.pr[7]; com(p, z, z); for r in 4..6 { gl::u(p, "uCon", 1, &[if r == 5 && pm { 2. } else { (r - 4) as f32 }]); for (x, y) in &runs[r] { gl::g_many(self.imp, 1, 4, (*y - *x) as i32, 0, self.tbuf, 3, *x as i32 * 32); } }
             // 땅과 강
             let mut inst: Vec<f32> = Vec::new(); let mut cnt = [0i32; 7]; let mut lists: [Vec<usize>; 7] = Default::default(); for (i, k) in self.chunks.iter().enumerate() { if k.r <= 0. || !see(k.c, k.r) { continue; } let d = ((k.c - c.e).len() - k.r * 0.8).max(0.); let lod = if d < 260. * qk { 0 } else if d < 700. * qk { 1 } else if d < 1500. * qk { 2 } else if d < 2900. { 3 } else { 4 }; lists[lod].push(i); if k.wet { lists[if d < 900. { 5 } else { 6 }].push(i); } }
             for (l, v) in lists.iter().enumerate() { for i in v { let s = (1 << l.min(4)) as f32; inst.extend_from_slice(&[((i % CH) * 64) as f32, ((i / CH) * 64) as f32, 6. + 7. * s, 0.]); } cnt[l] = v.len() as i32; } if !inst.is_empty() { gl::vsub(self.cbuf, &inst); }
@@ -153,7 +157,7 @@ impl App {
             gl::g_state(3, 0); com(self.pr[3], z, z); gl::g_draw(self.ve, 0, 3, 0, 0);
             // 비치는 것들
             gl::g_state(2, 1); com(self.pr[10], z, z); gl::g_draw(self.cloud, 1, 4, self.ncl, 0);
-            gl::g_state(2, 2); let p = self.pr[11]; com(p, z, z); if matches!(g.mode, Mode::Fly | Mode::Perch) { for (i, f) in g.fr.iter().enumerate() { if f.s == Fs::Lost { gl::u(p, "uBm", 4, &[f.home.x, f.home.y, f.home.z, 6.]); let k = FC[i]; gl::u(p, "uBc", 4, &[k[0], k[1], k[2], 420.]); gl::g_draw(self.ve, 1, 4, 0, 0); } } if g.found() == 4 && !g.ended { gl::u(p, "uBm", 4, &[g.nest.x, g.nest.y, g.nest.z, 6.]); gl::u(p, "uBc", 4, &[1., 0.82, 0.45, 420.]); gl::g_draw(self.ve, 1, 4, 0, 0); } }
+            gl::g_state(2, 2); let p = self.pr[11]; com(p, z, z); if matches!(g.mode, Mode::Fly | Mode::Perch) { for (i, f) in g.fr.iter().enumerate() { if f.s == Fs::Lost { gl::u(p, "uBm", 4, &[f.home.x, f.home.y, f.home.z, 6.]); let k = isle::T[self.kind].fc[i]; gl::u(p, "uBc", 4, &[k[0], k[1], k[2], 420.]); gl::g_draw(self.ve, 1, 4, 0, 0); } } if g.found() == 4 && !g.ended { gl::u(p, "uBm", 4, &[g.nest.x, g.nest.y, g.nest.z, 6.]); gl::u(p, "uBc", 4, &[1., 0.82, 0.45, 420.]); gl::g_draw(self.ve, 1, 4, 0, 0); } }
             let mut d: Vec<f32> = Vec::new(); for (i, f) in g.feat.iter().enumerate() { if !g.got[i] && d.len() < 80 * 12 && see(*f, 6.) { let l = (*f - c.e).len(); if l < 1600. { d.extend_from_slice(&[f.x, f.y, f.z, 2.6 + l * 0.005 + 0.3 * sin(g.time * 3. + i as f32), 0., 4., 1., 0., 1., 0.72, 0.28, 0.75]); } } } let glow = d.len() / 12;
             for q in g.parts.iter().take(300) { let t = q.life / q.max; let s = q.size * ss(t, 0., 0.12); let fl = if q.kind == 6. || q.kind == 7. { 0.35 + 0.65 * abs(sin(q.life * 3. + q.rot)) } else { 1. }; let al = (1. - ss(t, 0.65, 1.)) * if q.kind == 5. { 0.85 } else if q.kind == 4. { 0.55 } else { 1. }; d.extend_from_slice(&[q.p.x, q.p.y, q.p.z, s, q.rot, q.kind, fl, 0., q.col[0], q.col[1], q.col[2], al]); }
             if !d.is_empty() { d.truncate(390 * 12); gl::vsub(self.partb, &d); gl::g_state(2, 1); com(self.pr[12], z, z); gl::g_draw(self.partv, 1, 4, (d.len() / 12) as i32, 0); } let _ = glow;
@@ -161,6 +165,6 @@ impl App {
         self.tab = tab;
         // 화면 위 표시에 쓸 값
         let h = &mut self.hud; h[0] = g.mode as i32 as f32; h[1] = g.count() as f32; h[2] = (0..4).map(|i| if g.fr[i].s != Fs::Lost { (1 << i) as f32 } else { 0. }).sum(); h[3] = 0.; if let Some((p, i)) = g.goal() { let d = p - c.e; let v = v3(d.dot(c.x), d.dot(c.y), d.dot(c.z)); let (mut x, mut y) = (v.x * c.fx, v.y * c.fy); let zz = abs(v.z).max(0.1); x /= zz; y /= zz; let on = v.z > 0. && abs(x) < 0.86 && abs(y) < 0.80; if !on { if v.z <= 0. { if abs(x) < 0.2 { x = if v.x < 0. { -1. } else { 1. }; } y = -0.3; } let k = (abs(x) / 0.86).max(abs(y) / 0.80).max(1e-3); if k > 1. || v.z <= 0. { x /= k; y /= k; } } h[3] = if on { 1. } else { 2. }; h[4] = (x * 0.5 + 0.5) * self.w; h[5] = (0.5 - y * 0.5) * self.h; h[6] = (p - g.me.pos).len(); h[7] = i as f32; h[8] = atan2(-y, x); }
-        h[9] = g.can_perch(&self.isl) as i32 as f32; let s = g.stick_view(); h[10..14].copy_from_slice(&s); h[14] = g.play; h[15] = g.me.pos.x / S; h[16] = g.me.pos.z / S; h[17] = g.me.yaw; h[18] = g.ended as i32 as f32; h[19] = self.res; for i in 0..4 { h[20 + i * 2] = g.fr[i].f.pos.x / S; h[21 + i * 2] = g.fr[i].f.pos.z / S; } h[28] = g.me.pos.y; h[29] = g.me.pitch; h[30] = g.me.sq.x; h[31] = self.avg;
+        h[9] = g.can_perch(&self.isl) as i32 as f32; let s = g.stick_view(); h[10..14].copy_from_slice(&s); h[14] = g.play; h[15] = g.me.pos.x / S; h[16] = g.me.pos.z / S; h[17] = g.me.yaw; h[18] = g.ended as i32 as f32; h[19] = self.res; for i in 0..4 { h[20 + i * 2] = g.fr[i].f.pos.x / S; h[21 + i * 2] = g.fr[i].f.pos.z / S; } h[28] = g.me.pos.y; h[29] = g.me.pitch; h[30] = g.me.sq.x; h[31] = self.avg; h[32] = g.nest.x / S; h[33] = g.nest.z / S;
     }
 }

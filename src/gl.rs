@@ -24,6 +24,8 @@ extern "C" {
     fn g_tex2(k: i32, w: i32, h: i32, p: *const u8) -> i32;
     /// 같은 모양 여러 개. buf 가 있으면 loc, loc+1 (vec4 둘) 을 off 부터 읽는다
     pub fn g_many(vao: i32, mode: i32, n: i32, inst: i32, indexed: i32, buf: i32, loc: i32, off: i32);
+    /// 다 쓴 그림(0)이나 버퍼(1)를 치운다
+    pub fn g_free(k: i32, h: i32);
     pub fn js_wind(v: f32);
     pub fn js_event(k: i32, v: f32);
     fn js_play(p: *const f32, n: usize, rate: f32);

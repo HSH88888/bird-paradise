@@ -1,7 +1,7 @@
 # 새들의 낙원 (bird-paradise)
-인형 새가 네 계절 섬을 날아다니는 모험 게임. 외부 게임 엔진 없이 Rust 코드로 만들었습니다.
+인형 새가 네 개의 섬(네 계절, 구름봉, 불꽃산, 초승달)을 날아다니는 모험 게임. 외부 게임 엔진 없이 Rust 코드로 만들었습니다.
 
-- `src/island.rs` 섬 만들기(높낮이, 침식, 강, 나무, 색, 그늘), `src/game.rs` 비행과 모험, `src/flyer.rs` 새의 몸짓, `src/model.rs`·`src/style.rs` 새 모델과 꾸미기, `src/mesh.rs` 나무와 둥지, `src/shaders.rs` 그래픽카드용 코드(GLSL), `src/lib.rs` 그리기, `src/sound.rs` 소리
+- `src/island.rs` 섬 만들기(높낮이, 침식, 강, 나무, 색, 그늘), `src/isle.rs` 섬마다 다른 친구와 자리, `src/game.rs` 비행과 모험, `src/flyer.rs` 새의 몸짓, `src/model.rs`·`src/style.rs` 새 모델과 꾸미기, `src/mesh.rs` 나무와 둥지, `src/shaders.rs` 그래픽카드용 코드(GLSL), `src/lib.rs` 그리기, `src/sound.rs` 소리
 - `web/index.html` 화면·소리·손가락을 Rust 에 이어 주는 연결선
 - `android/` 안드로이드 껍데기 (인터넷 권한 없음)
 - `ci/smoke.mjs` 자동 조종으로 이야기를 끝까지 돌려 보는 검사. 빌드할 때마다 실행합니다
