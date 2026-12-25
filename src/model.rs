@@ -34,7 +34,10 @@ struct Builder { m: Model, r: Rng, f1: [Wave; 3], f2: [Wave; 3], f3: [Wave; 3], 
 struct Mesh { p: Vec<V3>, n: Vec<V3>, t: Vec<[u32; 3]> }
 pub fn crease(az: f32) -> f32 { 0.235 - 0.055 * cos(az) }
 
+/// 모양의 촘촘함. 낙원 섬처럼 새가 많을 때는 낮춘다
+pub static mut RES: f32 = 1.;
 fn sphere(nu: usize, nv: usize) -> Mesh {
+    let q = unsafe { RES }; let (nu, nv) = (((nu as f32 * q) as usize).max(7), ((nv as f32 * q) as usize).max(10));
     let mut p = Vec::new(); let mut t = Vec::new();
     for i in 0..nu { let u = PI * i as f32 / (nu - 1) as f32; for j in 0..nv { let v = TAU * j as f32 / nv as f32; p.push(v3(sin(u) * sin(v), cos(u), sin(u) * cos(v))); } }
     for i in 0..nu - 1 { for j in 0..nv { let a = (i * nv + j) as u32; let b = (i * nv + (j + 1) % nv) as u32; let w = nv as u32; t.push([a, b, a + w]); t.push([b, b + w, a + w]); } }
@@ -49,6 +52,7 @@ fn normals(m: &mut Mesh) {
 }
 /// 도톰한 쿠션 모양 (날개, 꼬리)
 fn pad(o: &dyn Fn(f32) -> (f32, f32), th: f32, nu: usize, nv: usize) -> Mesh {
+    let q = unsafe { RES }; let (nu, nv) = (((nu as f32 * q) as usize).max(6), ((nv as f32 * q) as usize).max(20));
     let mut p = Vec::new(); let mut t = Vec::new(); let mut c = (0.0, 0.0);
     for j in 0..nv { let q = o(TAU * j as f32 / nv as f32); c.0 += q.0 / nv as f32; c.1 += q.1 / nv as f32; }
     for h in 0..2 { let s = if h == 0 { 1.0 } else { -1.0 };

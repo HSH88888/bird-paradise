@@ -1,8 +1,8 @@
 //! 새 한 마리의 몸짓: 날갯짓, 기울기, 앉기, 눈 깜빡임
 use crate::{math::*, model::*};
-pub struct Flyer { pub pos: V3, pub yaw: f32, pub pitch: f32, pub roll: f32, pub amp: Spring, pub air: Spring, pub sq: Spring, pub cx: Spring, pub cy: Spring, pub tail: Spring, pub hop: f32, pub hv: f32, pub ph: f32, pub effort: f32, pub blink: f32, nb: f32, pub happy: f32, pub gape: f32, pub spin: f32, pub spinv: f32, pub t: f32, pub st: [f32; 64], rng: Rng }
+pub struct Flyer { pub pos: V3, pub yaw: f32, pub pitch: f32, pub roll: f32, pub amp: Spring, pub air: Spring, pub sq: Spring, pub cx: Spring, pub cy: Spring, pub tail: Spring, pub hop: f32, pub hv: f32, pub ph: f32, pub effort: f32, pub blink: f32, nb: f32, pub happy: f32, pub gape: f32, pub spin: f32, pub spinv: f32, pub t: f32, /** 몸 크기 */ pub sc: f32, pub st: [f32; 64], rng: Rng }
 impl Flyer {
-    pub fn new(st: [f32; 64], seed: u32) -> Flyer { let s = Spring::new; Flyer { pos: V3::default(), yaw: 0., pitch: 0., roll: 0., amp: s(0., 40., 11.), air: s(0., 60., 13.), sq: s(1., 260., 13.), cx: s(0.98, 90., 7.), cy: s(0., 70., 5.), tail: s(0.25, 70., 9.), hop: 0., hv: 0., ph: 0., effort: 0.5, blink: 0., nb: 1.5, happy: 0., gape: 0., spin: 0., spinv: 0., t: 0., st, rng: Rng(seed * 7919 + 13) } }
+    pub fn new(st: [f32; 64], seed: u32) -> Flyer { let s = Spring::new; Flyer { pos: V3::default(), yaw: 0., pitch: 0., roll: 0., amp: s(0., 40., 11.), air: s(0., 60., 13.), sq: s(1., 260., 13.), cx: s(0.98, 90., 7.), cy: s(0., 70., 5.), tail: s(0.25, 70., 9.), hop: 0., hv: 0., ph: 0., effort: 0.5, blink: 0., nb: 1.5, happy: 0., gape: 0., spin: 0., spinv: 0., t: 0., sc: 1., st, rng: Rng(seed * 7919 + 13) } }
     pub fn jump(&mut self, v: f32) { if self.hop <= 0.01 { self.hv = v; self.sq.v += 5.; } }
     /// dt 만큼 몸짓을 진행. 날갯짓이 가장 아래로 내려온 순간이면 true (소리용)
     pub fn step(&mut self, dt: f32) -> bool {
@@ -17,8 +17,8 @@ impl Flyer {
     /// 뼈대 표. 몸 가운데가 원점이다
     pub fn table(&self, m: &Model, t: &mut [f32]) {
         let st = |i: usize| self.st[i]; let sy = |y: f32| -0.88 + (y + 0.88) * self.st[1]; let air = clamp(self.air.x, 0., 1.); let sq = self.sq.x * (1. + 0.02 * air * self.amp.x * sin(self.ph - 0.8)); let w = 1. / sqrt(sq); let br = 1. + 0.008 * sin(self.t * 2.4) * (1. - air);
-        let b = M3::ry(self.yaw) * M3::rx(-(self.pitch * 0.8 - 0.20 * air)) * M3::rz(self.roll + self.spin) * M3::diag(w * br, sq, w * br); let mut o = v3(0., self.hop - 0.11 * air * self.amp.x * sin(self.ph - 0.35), 0.); o.y -= (1. - sq) * 0.76 * (1. - air);
-        o.y += st(48) * (1. - air); let mut put = |p: usize, k: usize, r: M3, tr: V3| { let q = b * r; let c = b.v(tr) + o; let i = (p * NF + k) * 12; let a = &q.0; t[i..i + 12].copy_from_slice(&[a[0], a[1], a[2], c.x, a[3], a[4], a[5], c.y, a[6], a[7], a[8], c.z]); };
+        let b = M3::ry(self.yaw) * M3::rx(-(self.pitch * 0.8 - 0.20 * air)) * M3::rz(self.roll + self.spin) * M3::diag(w * br * self.sc, sq * self.sc, w * br * self.sc); let mut o = v3(0., self.hop - 0.11 * air * self.amp.x * sin(self.ph - 0.35), 0.); o.y -= (1. - sq) * 0.76 * self.sc * (1. - air);
+        o.y += st(48) * self.sc * (1. - air); let mut put = |p: usize, k: usize, r: M3, tr: V3| { let q = b * r; let c = b.v(tr) + o; let i = (p * NF + k) * 12; let a = &q.0; t[i..i + 12].copy_from_slice(&[a[0], a[1], a[2], c.x, a[3], a[4], a[5], c.y, a[6], a[7], a[8], c.z]); };
         let id = M3::diag(1., 1., 1.); let ds = 1. / (NF - 1) as f32; for k in 0..NF { put(0, k, id, V3::default()); }
         let a = self.amp.x; let ph = self.ph; let gl = 1. - a; let (wa, bn, sw, tw) = (lerp(-0.62, 0.14 + 0.16 * gl + 0.80 * a * sin(ph), air), lerp(-0.12, -0.06 + 0.10 * gl + 0.34 * a * sin(ph - 1.05), air), lerp(0.98, 0.12 + 0.10 * cos(ph) * a, air), 0.38 * a * cos(ph) * air);
         for (p, sd) in [(1usize, 1.0f32), (2, -1.0)] { let root = v3(sd * 0.80 * st(0), sy(0.27), -0.20 * st(0)); let mir = M3::diag(sd, 1., 1.); let wa = wa + sd * self.roll * -0.10 * air; let mut q = V3::default(); for k in 0..NF { let s = k as f32 * ds; let r = M3::ry(sw) * M3::rz(wa + bn * s * 1.6) * M3::rx(tw * s - 0.10); put(p, k, mir * r * M3::diag(st(13), st(13), st(13)), root + mir.v(q)); q = q + (M3::ry(sw) * M3::rz(wa + bn * s * 1.6)).v(v3(SPAN * ds * st(13), 0., 0.)); } }
