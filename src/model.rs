@@ -112,7 +112,7 @@ pub fn build(density: f32) -> Model {
     let mut b = Builder { m: Model { verts: Vec::new(), tris: Vec::new(), fur: Vec::new(), eye: [z; 2], cheek: [z; 2], beak: z, tail: z, crown: z }, r: Rng(77231),
         f1: w3(11., 20), f2: w3(30., 30), f3: w3(75., 40), cb: Wave::new(26., 50), cb2: Wave::new(60., 51), l1: Wave::new(3.2, 3), l2: Wave::new(8., 4) };
     let n_ = |x: f32| (x * density) as usize;
-    let white = stc(16); let belly = stc(19); let must = stc(22); let brown = stc(25); let beak = stc(28); let blush = stc(31);
+    let white = stc(16); let belly = stc(19); let must = stc(22); let brown = stc(25); let beak = stc(28); let tailc = stc(54); let foot = stc(57); let blush = stc(31);
     let es = st(7); let kn = st(39); let cordc = lin(226., 214., 188.);
     // 몸
     let mut m = sphere(80, 150); let p: Vec<V3> = m.p.iter().map(|d| b.body(*d)).collect(); m.p = p; normals(&mut m);
@@ -166,12 +166,12 @@ pub fn build(density: f32) -> Model {
     for part in 1..3 { b.mesh(&m, part, 0.0, &|p| (v3(0., p.y, p.z), wc(p), clamp(p.x / SPAN, 0., 1.) * KM)); b.fur(&m, n_(34000. * st(6)), 0.036 * (0.4 + 0.6 * st(4)), part, v3(0.75, 0., -0.15), 0.9, 0.13, &|r| Some((wc(r), 1.0, v3(0., r.y, r.z), clamp(r.x / SPAN, 0., 1.) * KM))); }
     // 꼬리
     let tail = |a: f32| { let (c, s) = (cos(a), sin(a)); let sp = TAIL * (0.5 + 0.5 * spow(c, 0.75)); (sp, spow(s, 0.8) * (0.10 + 0.13 * ss(sp, 0., 0.75))) };
-    let m = pad(&tail, 0.070, 14, 60); b.mesh(&m, 3, 0.0, &|p| (v3(0., p.y, p.z), brown, clamp(p.x / TAIL, 0., 1.) * KM)); b.fur(&m, n_(17000. * st(6)), 0.032 * (0.4 + 0.6 * st(4)), 3, v3(0.8, 0., 0.), 0.9, 0.13, &|r| Some((brown, 1.0, v3(0., r.y, r.z), clamp(r.x / TAIL, 0., 1.) * KM)));
+    let m = pad(&tail, 0.070, 14, 60); b.mesh(&m, 3, 0.0, &|p| (v3(0., p.y, p.z), tailc, clamp(p.x / TAIL, 0., 1.) * KM)); b.fur(&m, n_(17000. * st(6)), 0.032 * (0.4 + 0.6 * st(4)), 3, v3(0.8, 0., 0.), 0.9, 0.13, &|r| Some((tailc, 1.0, v3(0., r.y, r.z), clamp(r.x / TAIL, 0., 1.) * KM)));
     // 발
     for part in 4..6 { for (an, rx, rz, ry, off) in [(0.0f32, 0.105f32, 0.18f32, 0.062f32, 0.11f32), (1.1, 0.095, 0.165, 0.06, 0.11), (-1.1, 0.095, 0.165, 0.06, 0.11), (0., 0.15, 0.13, 0.062, 0.)] {
             let mut m = sphere(14, 26); for q in m.p.iter_mut() { let tp = if off > 0. { 1.0 - 0.45 * clamp(q.z, 0., 1.) } else { 1.0 }; let p = v3(q.x * rx * tp, q.y * ry, q.z * rz + off); let (c, s) = (cos(an), sin(an)); *q = v3(p.x * c + p.z * s, p.y - 0.085 - st(48), -p.x * s + p.z * c + 0.05); }
-            normals(&mut m); b.mesh(&m, part, 0.0, &|p| (p, beak * 0.85, 0.0)); b.fur(&m, n_(1800.), 0.016, part, v3(0., 0., 0.2), 0.4, 0.12, &|r| Some((beak * 0.85, 1.0, r, 0.0))); }
-        let mut m = sphere(10, 16); for q in m.p.iter_mut() { *q = v3(q.x * 0.05, q.y * (0.10 + st(48) * 0.55) - st(48) * 0.5, q.z * 0.05 - 0.02); } normals(&mut m); b.mesh(&m, part, 3.0, &|p| (p, beak * 0.8, 0.0)); }
+            normals(&mut m); b.mesh(&m, part, 0.0, &|p| (p, foot * 0.85, 0.0)); b.fur(&m, n_(1800.), 0.016, part, v3(0., 0., 0.2), 0.4, 0.12, &|r| Some((foot * 0.85, 1.0, r, 0.0))); }
+        let mut m = sphere(10, 16); for q in m.p.iter_mut() { *q = v3(q.x * 0.05, q.y * (0.10 + st(48) * 0.55) - st(48) * 0.5, q.z * 0.05 - 0.02); } normals(&mut m); b.mesh(&m, part, 3.0, &|p| (p, foot * 0.8, 0.0)); }
     let cr = st(15) as i32; if cr == 1 || cr >= 3 { let c0 = b.m.crown; let ear = [b.body(v3(0.42, 0.80, 0.12).nrm()), b.body(v3(-0.42, 0.80, 0.12).nrm())]; let lm = [1., 1., 1., 2.0, 1.25, 0.95][cr.min(5) as usize]; for i in 0..n_(if cr == 5 { 9000. } else { 5200. * lm }) { let k = if cr == 4 { if i % 2 == 0 { 0.7 } else { -0.7 } } else if cr == 5 { 0. } else { (i % 3) as f32 - 1. }; let c = if cr == 4 { ear[(i % 2) as usize] } else if cr == 5 { c0 + v3(0., 0.02, 0.44 - 0.17 * (i % 5) as f32) } else { c0 }; let j = v3(b.r.n(), b.r.n(), b.r.n()); let t = b.r.f(); let d = if cr == 3 { v3(k * 0.16, 0.95, -0.30 - 0.22 * abs(k)).nrm() } else if cr == 5 { v3(0., 1., 0.1) } else { v3(k * 0.42, 0.9, -0.30 + 0.30 * (1. - abs(k))).nrm() }; let ro = c + v3(k * 0.03, -0.03, 0.02) + d * (t * 0.27 * lm) + j * (0.030 * (1.15 - t)); let l = b.r.r(0.07, 0.15); b.strand(ro, (d + j * 0.16).nrm() * l, (d * 0.3 + v3(j.x, 0.2, j.z)).nrm(), stc(42) * (1. + 0.12 * j.y), 0, 0.0); } }
     // 머리 끈
     if st(15) == 0. { for side in [1.0f32, -1.0] { let n = 56; let b0 = (b.m.verts.len() / VS) as u32;
