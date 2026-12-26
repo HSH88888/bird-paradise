@@ -8,7 +8,7 @@ const f32 = (p, n) => new Float32Array(W.memory.buffer, p, n), hud = () => f32(W
 await make(); let t0 = performance.now(), p = 0, steps = 0, back = 0; while (p < 1) { const q = W.gen(); if (q < p) back++; p = q; steps++; } console.log('섬 만들기', Math.round(performance.now() - t0) + 'ms', steps + '단계'); ok(back === 0, '진행률이 뒤로 가지 않는다');
 const at = (k, i) => [0, 1, 2].map(c => W.spot(k, i, c)), S = 2300; go(1);
 ok(hud()[0] === 0, '처음 화면은 둥지'); const ALL = [...Array(10).keys()], homes = () => ALL.map(i => at(0, i)), far = hs => Math.min(...hs.flatMap((a, i) => hs.slice(i + 1).map(b => Math.hypot(a[0] - b[0], a[2] - b[2])))), good = hs => hs.every(h => h[1] > 9 && Math.hypot(h[0], h[2]) < 2400) && far(hs) > 200;
-{ const r = f32(W.recipe_ptr(), 32); ok(r[7] === 2 && r[9] === 12 && r[11] === 5, '주인공은 노란 새'); }
+{ const r = f32(W.recipe_ptr(), 32); ok(r[7] === 2 && r[5] === 2 && r[24] === 2 && r[25] === 12, '주인공은 초록 모자 노랑이'); }
 const names = new Set(); for (let i = 0; i < 100; i++) { W.species(i, 0); names.add(txt); W.species(i, 1); if (!txt) bad++; W.copy(i); if (![...f32(W.recipe_ptr(), 32)].every(Number.isFinite)) bad++; } ok(names.size === 100, '새 100종의 이름이 모두 다르다');
 // 자리: 새로 시작할 때마다 바뀌고, 늘 갈 수 있는 땅이다
 let seen = new Set(), worst = 1e9, okAll = true; for (let q = 1; q <= 40; q++) { W.seed(q * 7919); W.button(5); go(.04); const hs = homes(); okAll &&= good(hs); worst = Math.min(worst, far(hs)); seen.add(hs.map(h => h.map(Math.round)).join()); } ok(okAll && seen.size === 40, '새들의 자리가 매번 바뀌고 서로 떨어져 있다 (가장 가까울 때 ' + Math.round(worst) + 'm)');
