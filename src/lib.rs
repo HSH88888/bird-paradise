@@ -1,4 +1,4 @@
-//! 새들의 낙원 - 인형 새가 네 계절 섬을 날아다니는 모험 (외부 게임 엔진 없이 Rust 로만)
+//! 새들의 낙원 - 노란 새가 네 계절 섬을 날아다니는 모험 (외부 게임 엔진 없이 Rust 로만)
 #![no_std]
 #![allow(static_mut_refs)]
 extern crate alloc;

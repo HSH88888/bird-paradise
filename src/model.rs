@@ -1,4 +1,4 @@
-//! 인형 새 모델: 몸, 부리, 눈, 볼, 날개, 꼬리, 발, 끈, 그리고 털
+//! 새 모델: 몸, 부리, 눈, 볼, 날개, 꼬리, 발, 끈, 그리고 털
 use crate::math::*;
 use alloc::vec::Vec;
 pub const NF: usize = 17;
